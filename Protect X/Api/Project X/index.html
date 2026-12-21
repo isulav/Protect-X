@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Safety Mask - Real-time Monitor</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+  <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Inter, "Aptos", "Segoe UI", sans-serif;
+      background: #f3f6fb;
+      color: #1f2937;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    .header {
+      position: sticky;
+      top: 20px;
+      z-index: 20;
+      background: white;
+      padding: 22px 28px;
+      border: 1px solid #e5eaf2;
+      border-radius: 16px;
+      margin-bottom: 22px;
+      box-shadow: 0 8px 24px rgba(31, 51, 82, 0.06);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 20px;
+    }
+
+    .header h1 {
+      color: #1e3c72;
+      font-size: 26px;
+      letter-spacing: -0.6px;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 30px;
+    }
+
+    .device-status {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+    }
+
+    .status-indicator {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+
+    .status-indicator.online {
+      background-color: #10b981;
+    }
+
+    .status-indicator.offline {
+      background-color: #ef4444;
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.5;
+      }
+    }
+
+    .time {
+      font-size: 14px;
+      color: #64748b;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+
+    .card {
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .card:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+    }
+
+    .card-title {
+      color: #1e3c72;
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 15px;
+    }
+
+    .card-value {
+      font-size: 48px;
+      font-weight: bold;
+      color: #2a5298;
+      margin-bottom: 10px;
+    }
+
+    .card-unit {
+      font-size: 14px;
+      color: #999;
+      margin-bottom: 10px;
+    }
+
+    .card-status {
+      font-size: 12px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      display: inline-block;
+      font-weight: 600;
+    }
+
+    .status-normal {
+      background-color: #d1fae5;
+      color: #065f46;
+    }
+
+    .status-alert {
+      background-color: #fee2e2;
+      color: #991b1b;
+      animation: alertFlash 1s infinite;
+    }
+
+    .status-warning {
+      background-color: #fef3c7;
+      color: #92400e;
+    }
+
+    @keyframes alertFlash {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+
+    .status-inactive {
+      background-color: #f3f4f6;
+      color: #6b7280;
+    }
+
+    .icon-indicator {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      margin-bottom: 10px;
+    }
+
+    .icon-indicator.detected {
+      background-color: #dbeafe;
+      color: #0369a1;
+    }
+
+    .icon-indicator.not-detected {
+      background-color: #f3f4f6;
+      color: #6b7280;
+    }
+
+    .finger-value {
+      display: inline-flex;
+      min-width: 100px;
+      min-height: 74px;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 18px;
+      border-radius: 14px;
+      margin: 4px 0 12px;
+      background: #f3f4f6;
+      color: #6b7280;
+      font-size: 38px;
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+
+    .finger-value.detected {
+      background: #d1fae5;
+      color: #047857;
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: 20px;
+      margin-bottom: 30px;
+    }
+
+    .chart-card {
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    }
+
+    .chart-title {
+      color: #1e3c72;
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 20px;
+    }
+
+    .alerts-section {
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      margin-bottom: 30px;
+    }
+
+    .alerts-title {
+      color: #1e3c72;
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 20px;
+    }
+
+    .alert-item {
+      padding: 15px;
+      border-left: 4px solid #ef4444;
+      background-color: #fef2f2;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .alert-item.gas {
+      border-left-color: #f59e0b;
+    }
+
+    .alert-item.heart {
+      border-left-color: #ec4899;
+    }
+
+    .alert-item.motion {
+      border-left-color: #8b5cf6;
+    }
+
+    .alert-message {
+      color: #991b1b;
+      font-weight: 600;
+    }
+
+    .alert-time {
+      color: #999;
+      font-size: 12px;
+    }
+
+    .alert-badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .alert-badge.gas {
+      background-color: #fef3c7;
+      color: #b45309;
+    }
+
+    .alert-badge.heart {
+      background-color: #fce7f3;
+      color: #be185d;
+    }
+
+    .alert-badge.motion {
+      background-color: #ede9fe;
+      color: #6d28d9;
+    }
+
+    .no-alerts {
+      text-align: center;
+      padding: 30px;
+      color: #999;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 15px;
+      margin-top: 20px;
+    }
+
+    .stat-item {
+      background: #f9fafb;
+      padding: 15px;
+      border-radius: 8px;
+      text-align: center;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: #999;
+      text-transform: uppercase;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-size: 24px;
+      font-weight: bold;
+      color: #2a5298;
+    }
+
+    @media (max-width: 768px) {
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .header-right {
+        flex-direction: column;
+        align-items: flex-start;
+        width: 100%;
+      }
+
+      .card-value {
+        font-size: 36px;
+      }
+
+      .device-detail-heading {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .alert-distribution-card {
+        padding: 18px;
+      }
+
+      .alert-chart-container {
+        height: 190px;
+      }
+    }
+
+    .loading {
+      text-align: center;
+      padding: 20px;
+      color: #999;
+    }
+
+    .devices-section {
+      margin-bottom: 30px;
+    }
+
+    .section-heading {
+      color: #1e3c72;
+      margin-bottom: 16px;
+    }
+
+    .section-heading h2 {
+      font-size: 22px;
+      margin-bottom: 5px;
+    }
+
+    .section-heading p {
+      color: rgba(255, 255, 255, 0.8);
+      font-size: 14px;
+    }
+
+    .devices-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 18px;
+    }
+
+    .device-card {
+      display: block;
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      text-align: left;
+      cursor: pointer;
+      color: #333;
+      font: inherit;
+    }
+
+    .device-card:focus-visible,
+    .device-back:focus-visible {
+      outline: 3px solid #fbbf24;
+      outline-offset: 3px;
+    }
+
+    .device-card.selected {
+      border: 2px solid #60a5fa;
+    }
+
+    .device-card-top,
+    .device-detail-heading {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .device-card-top {
+      flex-wrap: wrap;
+    }
+
+    .device-number {
+      color: #1e3c72;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .device-status-pill {
+      background: #fee2e2;
+      color: #991b1b;
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .device-status-pill.connected {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .device-status-pill.waiting {
+      background: #e2e8f0;
+      color: #475569;
+    }
+
+    .device-summary {
+      margin-top: 16px;
+      color: #6b7280;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .device-summary strong {
+      display: block;
+      color: #374151;
+      margin-bottom: 4px;
+    }
+
+    .device-summary-values {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .device-summary-value {
+      padding: 9px;
+      border-radius: 8px;
+      background: #f9fafb;
+      color: #374151;
+      font-size: 12px;
+    }
+
+    .device-summary-value strong {
+      display: block;
+      color: #1e3c72;
+      font-size: 14px;
+      margin: 3px 0 0;
+    }
+
+    .device-open-hint {
+      margin-top: 18px;
+      color: #2a5298;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .device-detail {
+      margin-top: 0;
+      padding: clamp(20px, 3vw, 36px);
+      min-height: calc(100vh - 145px);
+      border: 1px solid #e3eaf3;
+      box-shadow: 0 12px 32px rgba(31, 51, 82, 0.08);
+      scroll-margin-top: 120px;
+    }
+
+    .device-detail-heading {
+      align-items: center;
+      margin-bottom: 20px;
+    }
+
+    .device-back {
+      border: 0;
+      background: transparent;
+      color: #2a5298;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      padding: 8px 0;
+    }
+
+    .device-metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin: 20px 0;
+    }
+
+    .device-metric {
+      padding: 16px;
+      border-radius: 10px;
+      background: #f9fafb;
+    }
+
+    .device-metric-label {
+      color: #6b7280;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .device-metric-value {
+      color: #1e3c72;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .device-empty-state {
+      padding: 24px;
+      border: 1px dashed #d1d5db;
+      border-radius: 10px;
+      color: #6b7280;
+      text-align: center;
+      background: #f9fafb;
+    }
+
+    .device-empty-state strong {
+      display: block;
+      color: #374151;
+      margin-bottom: 6px;
+    }
+
+    .alert-distribution-card {
+      width: min(100%, 560px);
+      margin: 20px auto 0;
+      padding: 16px 20px;
+      border: 1px solid #e3eaf3;
+      box-shadow: 0 8px 24px rgba(31, 51, 82, 0.06);
+    }
+
+    .alert-chart-container {
+      height: 210px;
+      position: relative;
+    }
+
+    .chart-empty-overlay {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding-bottom: 24px;
+      color: #94a3b8;
+      font-size: 13px;
+      pointer-events: none;
+    }
+
+    .chart-empty-overlay.visible {
+      display: flex;
+    }
+
+    .device-detail h2 {
+      color: #1e3c72;
+      font-size: 26px;
+      letter-spacing: -0.5px;
+    }
+
+    .device-back {
+      border-radius: 8px;
+      padding: 10px 14px;
+      background: #eff6ff;
+    }
+
+    .device-back:hover {
+      background: #dbeafe;
+    }
+
+    .device-card,
+    .chart-card,
+    .alerts-section {
+      border: 1px solid #e3eaf3;
+      box-shadow: 0 8px 24px rgba(31, 51, 82, 0.06);
+    }
+
+    .device-status-pill {
+      letter-spacing: 0.2px;
+    }
+
+    .alert-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    .alert-modal[hidden] {
+      display: none;
+    }
+
+    .alert-modal-card {
+      width: min(100%, 380px);
+      padding: 24px;
+      border: 1px solid #fecaca;
+      border-radius: 14px;
+      background: #fff;
+      box-shadow: 0 20px 55px rgba(15, 23, 42, 0.25);
+      text-align: center;
+    }
+
+    .alert-modal-card h2 {
+      margin-bottom: 10px;
+      color: #b91c1c;
+      font-size: 20px;
+    }
+
+    .alert-modal-card p {
+      margin-bottom: 20px;
+      color: #475569;
+      line-height: 1.5;
+      white-space: pre-line;
+    }
+
+    .alert-modal-actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .alert-modal-actions button {
+      min-height: 40px;
+      padding: 9px 14px;
+      border: 0;
+      border-radius: 8px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .alert-modal-noted {
+      background: #b91c1c;
+      color: #fff;
+    }
+
+    .alert-modal-notify {
+      background: #eff6ff;
+      color: #1e3a8a;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div>
+        <h1>🛡️ Protect X The Safety Mask!</h1>
+      </div>
+      <div class="header-right">
+        <div class="time" id="currentTime"></div>
+      </div>
+    </header>
+
+    <main id="dashboardHome">
+      <section class="devices-section" aria-labelledby="devicesHeading">
+        <div class="section-heading">
+          <h2 id="devicesHeading">Your Devices</h2>
+        </div>
+        <div class="devices-grid" id="devicesGrid"></div>
+      </section>
+
+      <section class="chart-card alert-distribution-card" aria-labelledby="alertDistributionHeading">
+        <div class="chart-title" id="alertDistributionHeading">Alert Distribution</div>
+        <div class="alert-chart-container">
+          <canvas id="alertChart"></canvas>
+          <div class="chart-empty-overlay visible" id="alertChartEmpty">No alerts recorded in the last 24 hours</div>
+        </div>
+      </section>
+    </main>
+
+    <main class="card device-detail" id="deviceDetail" hidden aria-live="polite"></main>
+  </div>
+
+  <div class="alert-modal" id="sensorAlertModal" role="alertdialog" aria-modal="true"
+    aria-labelledby="sensorAlertTitle" aria-describedby="sensorAlertDescription" hidden>
+    <div class="alert-modal-card">
+      <h2 id="sensorAlertTitle">Safety Alert</h2>
+      <p id="sensorAlertDescription">Dangerous gas level detected. Please check the area.</p>
+      <div class="alert-modal-actions">
+        <button class="alert-modal-noted" type="button" id="sensorAlertNoted">Noted</button>
+        <button class="alert-modal-notify" type="button">Notify Crew</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>
