@@ -397,7 +397,14 @@ ProtectX must not replace certified protective masks, occupational safety proced
 
 **Project Team:**
 
-- **Sulav Rijal** – Team Leader
+-Project Name: Protect X
+
+Project Type: IoT-Based Smart Safety Mask (Hardware and Software Prototype)
+
+Developed as: Academic / Innovation Project – BICT, Seventh Semester
+
+Institution: Virinchi College
+
 
 ---
 
